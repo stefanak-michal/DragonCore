@@ -10,6 +10,8 @@
 * CLI support
 * PHP >= 8.5
 
+:coffee: Maintained by the creator of [Helmly.eu](https://helmly.eu/). It is a lightweight CRM, time-tracker, and invoicing tool built specifically for solo freelancers.
+
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/stefanak-michal/DragonCore)
 [![](https://img.shields.io/packagist/dt/stefanak-michal/dragoncore)](https://packagist.org/packages/stefanak-michal/dragoncore/stats)
 [![](https://img.shields.io/github/v/release/stefanak-michal/DragonCore)](https://github.com/stefanak-michal/DragonCore/releases)
