@@ -3,8 +3,10 @@
 namespace Tests\middleware;
 
 use Dragon\http\Request;
+use Dragon\http\RequestMethod;
 use Dragon\http\Response;
 use Dragon\middleware\Csrf;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\TestCase;
@@ -166,6 +168,43 @@ class CsrfTest extends TestCase
         $this->assertSame(403, $response->getStatus());
     }
 
+    #[DataProvider('csrfMethodTokenProvider')]
+    public function testMethodAndTokenMatrix(RequestMethod $method, ?string $token, bool $asHeader, int $expectedStatus, bool $expectNextCalled): void
+    {
+        $_SERVER['REQUEST_METHOD'] = $method->value;
+        $_SESSION['_csrf_token'] = 'test-csrf';
+        unset($_SERVER['HTTP_X_CSRF_TOKEN']);
+
+        if ($token !== null) {
+            if ($asHeader) {
+                $_SERVER['HTTP_X_CSRF_TOKEN'] = $token;
+            } else {
+                $_POST['_csrf_token'] = $token;
+            }
+        }
+
+        $csrf = new Csrf();
+        $response = $csrf->handle(new Request(), new Response(), $this->makeNext($called));
+
+        $this->assertSame($expectedStatus, $response->getStatus());
+        $this->assertSame($expectNextCalled, $called);
+    }
+
+    public static function csrfMethodTokenProvider(): iterable
+    {
+        foreach ([RequestMethod::POST, RequestMethod::PUT, RequestMethod::PATCH, RequestMethod::DELETE] as $method) {
+            yield $method->value . ' missing' => [$method, null, false, 403, false];
+            yield $method->value . ' wrong form' => [$method, 'wrong', false, 403, false];
+            yield $method->value . ' wrong header' => [$method, 'wrong', true, 403, false];
+            yield $method->value . ' valid form' => [$method, 'test-csrf', false, 200, true];
+            yield $method->value . ' valid header' => [$method, 'test-csrf', true, 200, true];
+        }
+
+        foreach ([RequestMethod::GET, RequestMethod::HEAD, RequestMethod::OPTIONS] as $method) {
+            yield 'safe ' . $method->value => [$method, null, false, 200, true];
+        }
+    }
+
     // -------------------------------------------------------------------------
     // State-changing methods with valid token → passes
     // -------------------------------------------------------------------------
@@ -276,5 +315,67 @@ class CsrfTest extends TestCase
         $this->assertStringContainsString('type="hidden"', $html);
         $this->assertStringContainsString('name="_csrf_token"', $html);
         $this->assertStringContainsString('value="my_field_token"', $html);
+    }
+
+    // -------------------------------------------------------------------------
+    // Custom callback override
+    // -------------------------------------------------------------------------
+
+    public static function customCallbackHandler(Request $request, Response $response): Response
+    {
+        return $response->status(419)->json(['error' => 'csrf_failed', 'uri' => $request->uri]);
+    }
+
+    public function testCustomClosureCallbackOverridesMismatchResponse(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/submit';
+
+        $csrf = new Csrf(
+            static fn(Request $request, Response $response): Response => $response
+                ->status(419)
+                ->body('Expired token for ' . $request->uri),
+        );
+
+        $response = $csrf->handle(new Request(), new Response(), $this->makeNext($called));
+
+        $this->assertSame(419, $response->getStatus());
+        $this->assertSame('Expired token for /submit', $response->getBody());
+        $this->assertFalse($called);
+    }
+
+    public function testCustomArrayCallableOverridesMismatchResponse(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/form';
+
+        $csrf = new Csrf([self::class, 'customCallbackHandler']);
+
+        $response = $csrf->handle(new Request(), new Response(), $this->makeNext($called));
+
+        $this->assertSame(419, $response->getStatus());
+        $this->assertSame('{"error":"csrf_failed","uri":"\/form"}', $response->getBody());
+        $this->assertFalse($called);
+    }
+
+    public function testCustomCallbackIsNotInvokedWhenTokenIsValid(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SESSION['_csrf_token'] = 'valid_token';
+        $_POST['_csrf_token'] = 'valid_token';
+        $callbackCalled = false;
+
+        $csrf = new Csrf(
+            static function (Request $request, Response $response) use (&$callbackCalled): Response {
+                $callbackCalled = true;
+                return $response->status(419);
+            },
+        );
+
+        $response = $csrf->handle(new Request(), new Response(), $this->makeNext($nextCalled));
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertTrue($nextCalled);
+        $this->assertFalse($callbackCalled);
     }
 }

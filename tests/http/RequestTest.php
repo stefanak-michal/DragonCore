@@ -263,6 +263,38 @@ class RequestTest extends TestCase
         $this->assertFalse($request->isAjax());
     }
 
+    public function testIsAjaxReturnsTrueForFetchMetadataCors(): void
+    {
+        $_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+        $_SERVER['HTTP_SEC_FETCH_MODE'] = 'cors';
+        $request = new Request();
+        $this->assertTrue($request->isAjax());
+    }
+
+    public function testIsAjaxReturnsTrueForFetchMetadataSameOrigin(): void
+    {
+        $_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+        $_SERVER['HTTP_SEC_FETCH_MODE'] = 'same-origin';
+        $request = new Request();
+        $this->assertTrue($request->isAjax());
+    }
+
+    public function testIsAjaxReturnsFalseForBrowserNavigation(): void
+    {
+        $_SERVER['HTTP_SEC_FETCH_DEST'] = 'document';
+        $_SERVER['HTTP_SEC_FETCH_MODE'] = 'navigate';
+        $request = new Request();
+        $this->assertFalse($request->isAjax());
+    }
+
+    public function testIsAjaxReturnsFalseForFetchNoCors(): void
+    {
+        $_SERVER['HTTP_SEC_FETCH_DEST'] = 'empty';
+        $_SERVER['HTTP_SEC_FETCH_MODE'] = 'no-cors';
+        $request = new Request();
+        $this->assertFalse($request->isAjax());
+    }
+
     public function testIsMethodWithEnum(): void
     {
         $_SERVER['REQUEST_METHOD'] = 'POST';
