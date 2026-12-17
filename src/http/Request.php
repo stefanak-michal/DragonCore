@@ -185,13 +185,20 @@ class Request
     }
 
     /**
-     * Determine whether the request is an XMLHttpRequest (AJAX).
+     * Determine whether the request is an AJAX / Fetch request.
+     * Checks the X-Requested-With header as well as browser Fetch Metadata headers
+     * (Sec-Fetch-Dest: empty with Sec-Fetch-Mode: cors or same-origin).
      *
      * @return bool
      */
     public function isAjax(): bool
     {
-        return strtolower($this->header('X-Requested-With') ?? '') === 'xmlhttprequest';
+        return
+            strtolower($this->header('X-Requested-With') ?? '') === 'xmlhttprequest'
+            || (
+                strtolower($this->header('Sec-Fetch-Dest') ?? '') === 'empty'
+                && in_array(strtolower($this->header('Sec-Fetch-Mode') ?? ''), ['cors', 'same-origin'], true)
+            );
     }
 
     /**

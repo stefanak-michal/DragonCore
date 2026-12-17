@@ -10,7 +10,8 @@
 * CLI support
 * PHP >= 8.5
 
-:coffee: Maintained by the creator of [Helmly.eu](https://helmly.eu/). It is a lightweight CRM, time-tracker, and invoicing tool built specifically for solo freelancers.
+> [!TIP]
+> **Freelancing in PHP?** I also build [Helmly.eu](https://helmly.eu/?utm_source=github&utm_medium=readme&utm_campaign=dragoncore) - a lightweight all-in-one CRM, time tracker, task board, and PDF invoicing workspace for solo freelancers (2.90 €/mo, 14-day free trial).
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/stefanak-michal/DragonCore)
 [![](https://img.shields.io/packagist/dt/stefanak-michal/dragoncore)](https://packagist.org/packages/stefanak-michal/dragoncore/stats)

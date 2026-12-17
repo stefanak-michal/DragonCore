@@ -16,14 +16,14 @@ use Attribute;
  */
 #[Attribute(Attribute::TARGET_CLASS | Attribute::TARGET_METHOD)]
 #[RequiresMiddleware(Session::class)]
-class Csrf implements IMiddleware
+class Csrf extends CustomCallbackMiddleware
 {
     /**
      * Session key for the CSRF token
      *
      * @var string
      */
-    private const TOKEN_KEY = '_csrf_token';
+    private const string TOKEN_KEY = '_csrf_token';
 
     public function handle(
         \Dragon\http\Request $request,
@@ -44,7 +44,9 @@ class Csrf implements IMiddleware
             $stored = \Dragon\helpers\Session::get(self::TOKEN_KEY);
 
             if (!is_string($stored) || empty($stored) || !hash_equals($stored, (string) $token)) {
-                return $response->status(403)->body('CSRF token mismatch');
+                return $this->callback !== null
+                    ? ($this->callback)($request, $response)
+                    : $response->status(403)->body('CSRF token mismatch');
             }
         }
 

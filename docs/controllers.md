@@ -54,7 +54,7 @@ Helper methods are also available:
 - `$request->input('key')` reads from POST first and then GET.
 - `$request->json()` decodes a JSON request body.
 - `$request->header('Content-Type')` reads a single header.
-- `$request->isAjax()` checks for XMLHttpRequest requests.
+- `$request->isAjax()` checks for AJAX / Fetch requests (`X-Requested-With: XMLHttpRequest` or browser Fetch Metadata headers).
 - `$request->isMethod('POST')` checks the HTTP method.
 - `$request->ip()` returns the client IP address.
 
