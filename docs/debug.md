@@ -25,10 +25,10 @@ This method has global alias `dump()`.
 Measure execution time of script part. Don't forget call it second time to stop the timer.  
 All open timers are automatically closed before generating report.
 
-### files
+### file
 
 ```php
-\Dragon\Debug::files($file);
+\Dragon\Debug::file($file);
 ```
 
 Log loaded file. Used by core to log loaded classes and views.

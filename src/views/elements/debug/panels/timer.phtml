@@ -1,0 +1,41 @@
+<?php
+
+/**
+ * @var array<int, array{key: string, time: float, backtrace: string}> $items
+ */
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$totalTime = 0.0;
+?>
+<table cellspacing="0">
+  <thead>
+    <tr>
+      <th>N.</th>
+      <th>key</th>
+      <th>time (msec)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <?php foreach ($items as $i => $timer): ?>
+      <?php $totalTime += $timer['time']; ?>
+      <tr>
+        <td><?= $i + 1 ?></td>
+        <td>
+          <details>
+            <summary><?= $e($timer['key']) ?></summary>
+            <pre><?= $e($timer['backtrace']) ?></pre>
+          </details>
+        </td>
+        <td><?= sprintf('%F', $timer['time']) ?></td>
+      </tr>
+    <?php endforeach; ?>
+  </tbody>
+  <?php if (count($items) > 1): ?>
+    <tfoot>
+      <tr>
+        <td></td>
+        <td></td>
+        <td><?= sprintf('%F', $totalTime) ?></td>
+      </tr>
+    </tfoot>
+  <?php endif; ?>
+</table>

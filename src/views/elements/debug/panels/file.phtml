@@ -1,0 +1,50 @@
+<?php
+
+use Dragon\helpers\Utils;
+
+/**
+ * @var array{dirs: array, files: array, count: int, size: int} $tree
+ */
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$totalFiles = $tree['count'];
+$fileLabel = $totalFiles === 1 ? '1 file' : $totalFiles . ' files';
+
+$renderNode = static function (array $node) use (&$renderNode, $e): void {
+    foreach ($node['dirs'] as $dirName => $child):
+        $displayName = $dirName === '/' ? '/' : $dirName . '/';
+        $countLabel = $child['count'] === 1 ? '1 file' : $child['count'] . ' files';
+        ?>
+        <details class="dragon-debug-dir">
+          <summary>
+            <span class="dragon-debug-name"><?= $e($displayName) ?></span>
+            <span class="dragon-debug-meta"><?= $countLabel ?> &middot; <?= $e(Utils::encodeBytes($child['size'])) ?></span>
+          </summary>
+          <div class="dragon-debug-children">
+            <?php $renderNode($child); ?>
+          </div>
+        </details>
+    <?php endforeach; ?>
+    <?php foreach ($node['files'] as $file): ?>
+        <details class="dragon-debug-file">
+          <summary<?= $file['exists'] ? '' : ' class="red"' ?>>
+            <span class="dragon-debug-name"><?= $e($file['name']) ?></span>
+            <span class="dragon-debug-meta"><?= $e(Utils::encodeBytes($file['size'])) ?></span>
+          </summary>
+          <div class="dragon-debug-file-info">
+            <div class="dragon-debug-file-path"><?= $e($file['path']) ?></div>
+            <pre><?= $e($file['backtrace']) ?></pre>
+          </div>
+        </details>
+    <?php endforeach;
+};
+?>
+<div class="dragon-debug-tree-toolbar">
+  <span class="dragon-debug-tree-summary"><?= $fileLabel ?> (<?= $e(Utils::encodeBytes($tree['size'])) ?>)</span>
+  <span class="dragon-debug-tree-actions">
+    <button type="button" data-tree-action="expand">Expand all</button>
+    <button type="button" data-tree-action="collapse">Collapse all</button>
+  </span>
+</div>
+<div class="dragon-debug-tree">
+  <?php $renderNode($tree); ?>
+</div>

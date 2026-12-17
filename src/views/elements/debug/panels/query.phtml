@@ -1,0 +1,77 @@
+<?php
+
+/**
+ * @var array<int, array{query: string, hidden: array, otherColumns: array}> $items
+ */
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$otherKeys = [];
+foreach ($items as $item) {
+    foreach (array_keys($item['otherColumns']) as $colKey) {
+        $otherKeys[$colKey] = $colKey;
+    }
+}
+$otherKeys = array_values($otherKeys);
+$doFooter = count($items) > 1;
+$footer = [];
+?>
+<table cellspacing="0">
+  <thead>
+    <tr>
+      <th>N.</th>
+      <th>query</th>
+      <?php foreach ($otherKeys as $colKey): ?>
+        <th><?= $e((string)$colKey) ?></th>
+      <?php endforeach; ?>
+    </tr>
+  </thead>
+  <tbody>
+    <?php foreach ($items as $i => $item): ?>
+      <tr>
+        <td><?= $i + 1 ?></td>
+        <td>
+          <?php if (!empty($item['hidden'])): ?>
+            <details>
+              <summary><?= $e($item['query']) ?></summary>
+              <pre><?= $e(var_export($item['hidden'], true)) ?></pre>
+            </details>
+          <?php else: ?>
+            <?= $e($item['query']) ?>
+          <?php endif; ?>
+        </td>
+        <?php foreach ($otherKeys as $colKey): ?>
+          <?php
+          $val = $item['otherColumns'][$colKey] ?? '';
+          if ($doFooter) {
+              $footer[$colKey][] = $val;
+          }
+          if (is_bool($val)) {
+              $displayVal = $val ? 'true' : 'false';
+          } elseif (is_scalar($val) || $val instanceof \Stringable) {
+              $displayVal = (string)$val;
+          } elseif ($val === null) {
+              $displayVal = '';
+          } else {
+              $displayVal = var_export($val, true);
+          }
+          ?>
+          <td><?= $e($displayVal) ?></td>
+        <?php endforeach; ?>
+      </tr>
+    <?php endforeach; ?>
+  </tbody>
+  <?php if ($doFooter): ?>
+    <tfoot>
+      <tr>
+        <td></td>
+        <td></td>
+        <?php foreach ($otherKeys as $colKey): ?>
+          <?php
+          $vals = $footer[$colKey] ?? [];
+          $numeric = array_filter($vals, 'is_numeric');
+          ?>
+          <td><?= !empty($vals) && count($numeric) === count($vals) ? array_sum($vals) : '' ?></td>
+        <?php endforeach; ?>
+      </tr>
+    </tfoot>
+  <?php endif; ?>
+</table>

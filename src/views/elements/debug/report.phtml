@@ -5,12 +5,18 @@
   <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
 
   <style>
-    ul {
+    body {
+      font-family: sans-serif;
+      font-size: 13px;
+      color: #222;
+    }
+
+    ul.dragon-debug-tabs {
       margin: 0;
       padding: 0 0 10px;
     }
 
-    ul li {
+    ul.dragon-debug-tabs li {
       display: inline-block;
       border-bottom: 1px solid silver;
       padding: 4px 10px;
@@ -18,75 +24,169 @@
       margin: 0 -2px;
     }
 
-    ul li:hover {
+    ul.dragon-debug-tabs li:hover {
       background-color: #eee;
     }
 
-    ul li.active {
+    ul.dragon-debug-tabs li.active {
       border: 1px solid silver;
       border-bottom: 0;
     }
 
-    table {
+    .dragon-debug-panel {
       display: none;
       width: 100%;
     }
 
-    table.active {
-      display: table;
+    .dragon-debug-panel.active {
+      display: block;
     }
 
-    table tr>* {
+    .dragon-debug-panel table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .dragon-debug-panel table tr > * {
       border-bottom: 1px solid silver;
       border-left: 1px solid silver;
     }
 
-    table tr *:first-child {
+    .dragon-debug-panel table tr > *:first-child {
       border-left: 0;
     }
 
-    table tr td {
+    .dragon-debug-panel table tr td {
       border-bottom: 1px solid silver;
       padding: 4px 6px;
+      vertical-align: top;
     }
 
-    table tr td table {
-      display: table;
-    }
-
-    table th {
+    .dragon-debug-panel table th {
       border-bottom: 2px solid black;
+      padding: 4px 6px;
+      text-align: left;
     }
 
-    table tbody tr:nth-child(even) {
+    .dragon-debug-panel table tbody tr:nth-child(even) {
       background-color: #eee;
     }
 
-    table tbody tr:nth-child(odd) {
+    .dragon-debug-panel table tbody tr:nth-child(odd) {
       background-color: white;
     }
 
-    table tfoot tr td {
+    .dragon-debug-panel table tfoot tr td {
       border: 0;
       margin-top: 4px;
       color: gray;
-    }
-
-    .history {
-      margin-top: 50px;
-    }
-
-    .history a {
-      display: block;
     }
 
     details summary {
       cursor: pointer;
     }
 
-    details>*:not(summary) {
+    .dragon-debug-panel table details > *:not(summary) {
       padding-left: 10px;
       margin-top: 10px;
+    }
+
+    .dragon-debug-tree-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 8px;
+      border: 1px solid silver;
+      border-bottom: 0;
+      background-color: #f7f7f7;
+    }
+
+    .dragon-debug-tree-summary {
+      font-weight: bold;
+    }
+
+    .dragon-debug-tree-actions button {
+      margin-left: 4px;
+      padding: 2px 8px;
+      font-size: 12px;
+      cursor: pointer;
+      background-color: white;
+      border: 1px solid silver;
+    }
+
+    .dragon-debug-tree-actions button:hover {
+      background-color: #eee;
+    }
+
+    .dragon-debug-tree {
+      padding: 6px 8px;
+      border: 1px solid silver;
+      font-family: monospace;
+      font-size: 12px;
+    }
+
+    .dragon-debug-tree details > summary {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px;
+      list-style: none;
+      user-select: none;
+    }
+
+    .dragon-debug-tree details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .dragon-debug-tree details > summary::before {
+      content: "\25B8";
+      font-size: 10px;
+      flex-shrink: 0;
+    }
+
+    .dragon-debug-tree details[open] > summary::before {
+      content: "\25BE";
+    }
+
+    .dragon-debug-tree details > summary:hover {
+      background-color: #eee;
+    }
+
+    .dragon-debug-dir > summary > .dragon-debug-name {
+      font-weight: bold;
+    }
+
+    .dragon-debug-meta {
+      margin-left: auto;
+      padding-left: 16px;
+      color: #666;
+      font-weight: normal;
+      white-space: nowrap;
+    }
+
+    .dragon-debug-children {
+      margin-left: 14px;
+      padding-left: 8px;
+      border-left: 1px solid #ddd;
+    }
+
+    .dragon-debug-file-info {
+      margin: 4px 0 6px 18px;
+      padding: 6px 8px;
+      background-color: #f9f9f9;
+      border: 1px solid #e0e0e0;
+    }
+
+    .dragon-debug-file-path {
+      color: #555;
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+
+    .dragon-debug-file-info pre {
+      margin: 0;
+      overflow-x: auto;
     }
 
     .red {
@@ -96,31 +196,54 @@
 
   <script>
     document.addEventListener("DOMContentLoaded", function() {
-      for (const li of document.querySelectorAll("ul li")) {
+      document.querySelectorAll("ul.dragon-debug-tabs li").forEach(function(li) {
         li.addEventListener("click", function() {
-          document.querySelectorAll("ul li, table").forEach(el => el.classList.remove("active"));
+          document.querySelectorAll("ul.dragon-debug-tabs li, .dragon-debug-panel").forEach(function(el) {
+            el.classList.remove("active");
+          });
           this.classList.add("active");
-          document.getElementById(this.dataset.tab).classList.add("active");
+          const panel = document.querySelector('.dragon-debug-panel[data-panel="' + this.dataset.tab + '"]');
+          if (panel) {
+            panel.classList.add("active");
+          }
         });
-      }
+      });
+
+      document.querySelectorAll("[data-tree-action]").forEach(function(btn) {
+        btn.addEventListener("click", function() {
+          const panel = this.closest(".dragon-debug-panel");
+          if (!panel) {
+            return;
+          }
+          const expand = this.dataset.treeAction === "expand";
+          const selector = expand ? ".dragon-debug-tree details.dragon-debug-dir" : ".dragon-debug-tree details";
+          panel.querySelectorAll(selector).forEach(function(el) {
+            el.open = expand;
+          });
+        });
+      });
     });
   </script>
 </head>
 
 <body>
 
-  URI: <b><?= $uri ?></b><br>
-  CM: <b><?= $cm ?></b><br>
-  Time: <b><?= $time ?></b><br>
-  Last: <a href="<?= $last ?>"><?= $last ?></a><br>
+  URI: <b><?= htmlspecialchars($uri, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></b><br>
+  CM: <b><?= htmlspecialchars($cm, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></b><br>
+  Time: <b><?= htmlspecialchars($time, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></b><br>
+  Last: <a href="<?= htmlspecialchars($last, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"><?= htmlspecialchars($last, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></a><br>
   <br>
-  <ul>
+  <ul class="dragon-debug-tabs">
     <?php foreach ($tabs as $key): ?>
-      <li class="<?= $key == reset($tabs) ? 'active' : '' ?>" data-tab="<?= $key ?>"><?= $key ?> (<?= $counts[$key] ?? 0 ?>)</li>
+      <li class="<?= $key === ($tabs[0] ?? null) ? 'active' : '' ?>" data-tab="<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"><?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> (<?= $counts[$key] ?? 0 ?>)</li>
     <?php endforeach; ?>
   </ul>
 
-  <?= $tables ?>
+  <?php foreach ($panels as $key => $content): ?>
+    <div class="dragon-debug-panel<?= $key === array_key_first($panels) ? ' active' : '' ?>" id="dragon-debug-panel-<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-panel="<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+      <?= $content ?>
+    </div>
+  <?php endforeach; ?>
 
 </body>
 

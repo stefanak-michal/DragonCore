@@ -1,0 +1,27 @@
+<?php
+
+/**
+ * @var array<int, array{uri: string, date: string, url: string}> $items
+ */
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+?>
+<table cellspacing="0">
+  <thead>
+    <tr>
+      <th>N.</th>
+      <th>URI</th>
+      <th>date</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    <?php foreach ($items as $i => $entry): ?>
+      <tr>
+        <td><?= $i + 1 ?></td>
+        <td><?= $e($entry['uri']) ?></td>
+        <td><?= $e($entry['date']) ?></td>
+        <td><a href="<?= $e($entry['url']) ?>" target="_blank">view</a></td>
+      </tr>
+    <?php endforeach; ?>
+  </tbody>
+</table>
