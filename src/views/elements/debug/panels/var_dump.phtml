@@ -1,0 +1,28 @@
+<?php
+
+/**
+ * @var array<int, array{value: string, backtrace: string}> $items
+ */
+$e = static fn(string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+?>
+<table cellspacing="0">
+  <thead>
+    <tr>
+      <th>N.</th>
+      <th>dump</th>
+    </tr>
+  </thead>
+  <tbody>
+    <?php foreach ($items as $i => $dump): ?>
+      <tr>
+        <td><?= $i + 1 ?></td>
+        <td>
+          <details>
+            <summary><code style="white-space: pre;"><?= $e($dump['value']) ?></code></summary>
+            <pre><?= $e($dump['backtrace']) ?></pre>
+          </details>
+        </td>
+      </tr>
+    <?php endforeach; ?>
+  </tbody>
+</table>

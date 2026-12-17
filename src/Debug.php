@@ -2,6 +2,9 @@
 
 namespace Dragon;
 
+use DateTime;
+use Dragon\controllers\IController;
+
 /**
  * Debug
  * Developer tools
@@ -13,13 +16,34 @@ namespace Dragon;
 final class Debug
 {
     /**
-     * @var array
+     * @var array<int, array{value: string, backtrace: string}>
      */
-    private static array $tables = [];
+    private static array $dumps = [];
+
     /**
-     * @var array
+     * @var array<string, array{path: string, normalized: string, exists: bool, size: int, backtrace: string}>
+     */
+    private static array $files = [];
+
+    /**
+     * @var array<string, float>
      */
     private static array $timers = [];
+
+    /**
+     * @var array<int, array{key: string, time: float, backtrace: string}>
+     */
+    private static array $completedTimers = [];
+
+    /**
+     * @var array<int, array{query: string, hidden: array, otherColumns: array}>
+     */
+    private static array $queries = [];
+
+    /**
+     * @var array<int, array{uri: string, date: string, url: string}>
+     */
+    private static array $history = [];
 
     /**
      * @var int
@@ -28,7 +52,7 @@ final class Debug
 
     /**
      * Initialize
-     * @return bool
+     * @return bool True when debug is disabled
      */
     private static function init(): bool
     {
@@ -53,12 +77,11 @@ final class Debug
             return;
         }
 
-        if (!empty($args)) {
-            foreach ($args as $one) {
-                self::$tables[__FUNCTION__][] = [
-                    'dump' => '<details><summary><code style="white-space: pre;">' . var_export($one, true) . '</code></summary>' . self::backtrace() . '</details>',
-                ];
-            }
+        foreach ($args as $one) {
+            self::$dumps[] = [
+                'value' => var_export($one, true),
+                'backtrace' => self::backtrace(),
+            ];
         }
     }
 
@@ -72,25 +95,18 @@ final class Debug
             return;
         }
 
-        if (array_any(self::$tables[__FUNCTION__] ?? [], function ($row) use ($file) {
-            return $row['file'] === $file;
-        })) {
+        $normalized = self::normalizePath($file);
+        if ($normalized === '' || isset(self::$files[$normalized])) {
             return;
         }
 
         $exists = file_exists($file);
-        $str =
-            '<details><summary'
-            . ($exists ? '' : ' class="red"')
-            . '>'
-            . $file
-            . '</summary>'
-            . self::backtrace()
-            . '</details>';
-
-        self::$tables[__FUNCTION__][] = [
-            'file' => $str,
-            'size (bytes)' => $exists ? filesize($file) : 0,
+        self::$files[$normalized] = [
+            'path' => $file,
+            'normalized' => $normalized,
+            'exists' => $exists,
+            'size' => $exists && is_file($file) ? (int)filesize($file) : 0,
+            'backtrace' => self::backtrace(),
         ];
     }
 
@@ -107,9 +123,10 @@ final class Debug
         if (!isset(self::$timers[$key])) {
             self::$timers[$key] = microtime(true);
         } else {
-            self::$tables[__FUNCTION__][] = [
-                'key' => '<details><summary>' . $key . '</summary>' . self::backtrace() . '</details>',
-                'time (msec)' => sprintf('%f', (microtime(true) - self::$timers[$key]) * 1000),
+            self::$completedTimers[] = [
+                'key' => $key,
+                'time' => (microtime(true) - self::$timers[$key]) * 1000,
+                'backtrace' => self::backtrace(),
             ];
             unset(self::$timers[$key]);
         }
@@ -127,33 +144,66 @@ final class Debug
             return;
         }
 
-        $query = '<details><summary>' . $query . '</summary>';
-        if (!empty($hidden)) {
-            $query .= '<pre>' . var_export($hidden, true) . '</pre>';
-        } else {
-            $query .= self::backtrace();
-        }
-        $query .= '</details>';
-
-        self::$tables[__FUNCTION__][] = array_merge(['query' => $query], $otherColumns);
+        self::$queries[] = [
+            'query' => $query,
+            'hidden' => $hidden,
+            'otherColumns' => $otherColumns,
+        ];
     }
 
-    private static function backtrace(): string
-    {
-        $values = [];
-        foreach (debug_backtrace(2) as $i => $entry) {
-            $line = '#' . $i . ' ';
-            if (array_key_exists('file', $entry))
-                $line .= $entry['file'] . '(' . $entry['line'] . '): ';
-            if (array_key_exists('class', $entry))
-                $line .= $entry['class'] . $entry['type'];
-            $line .= $entry['function'];
-            $values[] = $line;
-        }
-        return '<pre>' . implode('<br>', $values) . '</pre>';
-    }
-
+    /**
+     * Generate standalone HTML debug report in tmp/debug/
+     */
     public static function generate(): void
+    {
+        self::prepareData();
+
+        $time = microtime(true);
+        $formattedTime = sprintf('%.4F', $time);
+        $dt = DateTime::createFromFormat('U.u', $formattedTime);
+        $sections = self::getActiveSections();
+
+        $html = new View('/views/elements/debug/report', [
+            'uri' => IS_CLI ? ($GLOBALS['_SERVER']['SCRIPT_NAME'] ?? '') : ($_SERVER['REQUEST_URI'] ?? ''),
+            'cm' => isset(Application::$controller) && Application::$controller instanceof IController
+                ? get_class(Application::$controller) . '->' . Application::$method
+                : '',
+            'time' => $dt !== false ? $dt->format('Y-m-d H:i:s.u') : $formattedTime,
+            'last' => Router::gi()->getHost() . 'tmp/debug/last.html',
+            'tabs' => array_keys($sections),
+            'counts' => $sections,
+            'panels' => self::renderPanels(array_keys($sections)),
+        ])->render();
+
+        $filename = $formattedTime . '.html';
+        $dir = APP_PATH . DS . 'tmp' . DS . 'debug' . DS;
+        file_put_contents($dir . $filename, $html);
+        file_put_contents($dir . 'last.html', $html);
+
+        self::reset();
+    }
+
+    /**
+     * Generate debug toolbar attachable to site
+     * @return string
+     */
+    public static function onsite(): string
+    {
+        self::prepareData();
+
+        $sections = self::getActiveSections();
+
+        return new View('/views/elements/debug/onsite', [
+            'cm' => isset(Application::$controller)
+                ? str_replace('controllers\\', '', get_class(Application::$controller)) . '->' . Application::$method
+                : '',
+            'tabs' => array_keys($sections),
+            'counts' => $sections,
+            'panels' => self::renderPanels(array_keys($sections)),
+        ])->render();
+    }
+
+    private static function prepareData(): void
     {
         self::updateHistory();
         self::updateLoadedFiles();
@@ -161,31 +211,61 @@ final class Debug
         foreach (array_keys(self::$timers) as $key) {
             self::timer($key);
         }
+    }
 
-        $time = microtime(true);
+    private static function reset(): void
+    {
+        self::$dumps = [];
+        self::$files = [];
+        self::$timers = [];
+        self::$completedTimers = [];
+        self::$queries = [];
+        self::$history = [];
+    }
 
-        $counts = [];
-        foreach (self::$tables as $key => $table) {
-            $counts[$key] = count($table);
+    /**
+     * Return active (non-empty) tab names mapped to their item counts
+     * @return array<string, int>
+     */
+    private static function getActiveSections(): array
+    {
+        $all = [
+            'var_dump' => count(self::$dumps),
+            'timer' => count(self::$completedTimers),
+            'query' => count(self::$queries),
+            'file' => count(self::$files),
+            'history' => count(self::$history),
+        ];
+
+        return array_filter($all, fn(int $count): bool => $count > 0);
+    }
+
+    private static function backtrace(): string
+    {
+        $values = [];
+        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $i => $entry) {
+            $line = '#' . $i . ' ';
+            if (array_key_exists('file', $entry)) {
+                $line .= $entry['file'] . '(' . $entry['line'] . '): ';
+            }
+            if (array_key_exists('class', $entry)) {
+                $line .= $entry['class'] . $entry['type'];
+            }
+            $line .= $entry['function'];
+            $values[] = $line;
         }
 
-        $html = new View('/views/elements/debug/report', [
-            'uri' => IS_CLI ? $GLOBALS['_SERVER']['SCRIPT_NAME'] : $_SERVER['REQUEST_URI'] ?? '',
-            'cm' => isset(\Dragon\Application::$controller) && \Dragon\Application::$controller instanceof \Dragon\controllers\IController
-                ? get_class(\Dragon\Application::$controller) . '->' . \Dragon\Application::$method
-                : '',
-            'time' => \DateTime::createFromFormat('U.u', sprintf('%.4f', $time))->format('Y-m-d H:i:s.u'),
-            'last' => Router::gi()->getHost() . 'tmp/debug/last.html',
-            'tabs' => array_keys(self::$tables),
-            'counts' => $counts,
-            'tables' => self::htmlTables(),
-        ])->render();
+        return implode("\n", $values);
+    }
 
-        $filename = sprintf('%.4f', $time) . '.html';
-        file_put_contents(APP_PATH . DS . 'tmp' . DS . 'debug' . DS . $filename, $html);
-        file_put_contents(APP_PATH . DS . 'tmp' . DS . 'debug' . DS . 'last.html', $html);
-
-        self::$tables = [];
+    private static function normalizePath(string $path): string
+    {
+        $normalized = str_replace('\\', '/', trim($path));
+        $normalized = preg_replace('#/+#', '/', $normalized) ?? $normalized;
+        if ($normalized !== '/') {
+            $normalized = rtrim($normalized, '/');
+        }
+        return $normalized;
     }
 
     private static function updateHistory(): void
@@ -195,14 +275,14 @@ final class Debug
             mkdir($path, 0777, true);
         }
 
-        //clear old files
         if (file_exists($path . 'last.html')) {
             unlink($path . 'last.html');
         }
 
-        $files = glob($path . '*.html');
-        if (count($files) >= 10) {
-            rsort($files);
+        $files = glob($path . '*.html') ?: [];
+        rsort($files);
+
+        if (count($files) > 10) {
             for ($i = count($files) - 1; $i >= 10; $i--) {
                 unlink($files[$i]);
                 unset($files[$i]);
@@ -221,128 +301,145 @@ final class Debug
 
     private static function history(array $files): void
     {
-        self::$tables[__FUNCTION__] = [];
+        self::$history = [];
 
         foreach ($files as $file) {
-            if (strpos($file, 'last.html') > 0) {
+            if (str_ends_with($file, 'last.html')) {
                 continue;
             }
 
             $data = file_get_contents($file);
-            preg_match('/URI: <b>([^<]*)/', $data, $match);
-            preg_match("/(\d+(\.\d+)?)\.html/", $file, $time);
+            if ($data === false) {
+                continue;
+            }
 
-            self::$tables[__FUNCTION__][] = [
-                'URI' => $match[1],
-                'date' => \DateTime::createFromFormat('U.u', $time[1])->format('Y-m-d H:i:s.u'),
-                '' =>
-                    '<a href="' . Router::gi()->getHost() . 'tmp/debug/' . $time[1] . '.html" target="_blank">view</a>',
+            preg_match('/URI: <b>([^<]*)/', $data, $match);
+            if (!preg_match('/(\d+(?:\.\d+)?)\.html$/', $file, $time)) {
+                continue;
+            }
+
+            $dt = DateTime::createFromFormat('U.u', sprintf('%.4F', (float)$time[1]));
+            self::$history[] = [
+                'uri' => htmlspecialchars_decode($match[1] ?? '', ENT_QUOTES | ENT_SUBSTITUTE),
+                'date' => $dt !== false ? $dt->format('Y-m-d H:i:s.u') : $time[1],
+                'url' => Router::gi()->getHost() . 'tmp/debug/' . $time[1] . '.html',
             ];
         }
     }
 
     /**
-     * Generate HTML tables
-     * @param string $class
-     * @return string
+     * Render each active panel through its dedicated view template
+     * @param string[] $tabs
+     * @return array<string, string>
      */
-    private static function htmlTables(string $class = 'active'): string
+    private static function renderPanels(array $tabs): array
     {
-        $output = '';
-        $footer = [];
+        $panels = [];
 
-        //tabs with tables
-        foreach (self::$tables as $key => $table) {
-            if (empty($table)) {
+        foreach ($tabs as $tab) {
+            $vars = match ($tab) {
+                'var_dump' => ['items' => self::$dumps],
+                'timer' => ['items' => self::$completedTimers],
+                'query' => ['items' => self::$queries],
+                'file' => ['tree' => self::buildFileTree(self::$files)],
+                'history' => ['items' => self::$history],
+                default => null,
+            };
+
+            if ($vars === null) {
                 continue;
             }
 
-            if ($key === 'file') {
-                usort($table, function ($a, $b) {
-                    return $a['file'] <=> $b['file'];
-                });
-            }
-
-            $output .= '<table class="' . $class . '" id="' . $key . '" cellspacing="0">';
-            $class = '';
-
-            //thead - if first table row keys is not numeric
-            if (!is_numeric(key($table[0]))) {
-                $output .= '<thead><tr>';
-                $output .= '<th>N.</th>';
-                foreach (array_keys($table[0]) as $columnKey) {
-                    $output .= '<th>' . $columnKey . '</th>';
-                }
-                $output .= '</tr></thead>';
-            }
-
-            $doFooter = count($table) > 1;
-            if ($doFooter) {
-                $footer = [];
-            }
-
-            //tbody rows
-            $i = 1;
-            $output .= '<tbody>';
-            foreach ($table as $row) {
-                $output .= '<tr>';
-                $output .= '<td>' . $i . '</td>';
-                foreach ($row as $cellKey => $cell) {
-                    $output .= '<td>' . $cell . '</td>';
-
-                    if ($doFooter) {
-                        $footer[$cellKey][] = $cell;
-                    }
-                }
-                $output .= '</tr>';
-                $i++;
-            }
-            $output .= '</tbody>';
-
-            //footer
-            if ($doFooter) {
-                $output .= '<tfoot><tr>';
-                $output .= '<td></td>';
-                foreach ($footer as $vals) {
-                    $output .= '<td>';
-                    $tmp = array_filter($vals, 'is_numeric');
-                    if (count($tmp) == count($vals)) {
-                        $output .= array_sum($vals);
-                    }
-                    $output .= '</td>';
-                }
-                $output .= '</tr></tfoot>';
-            }
-
-            $output .= '</table>' . PHP_EOL;
+            $panels[$tab] = new View('/views/elements/debug/panels/' . $tab, $vars)->render();
         }
 
-        return $output;
+        return $panels;
     }
 
     /**
-     * Generate debug attachable to site
-     * @return string
+     * Build a nested directory/file tree where each path level is its own node
+     *
+     * @param array<string, array{path: string, normalized: string, exists: bool, size: int, backtrace: string}> $files
+     * @return array{dirs: array, files: array, count: int, size: int}
      */
-    public static function onsite(): string
+    private static function buildFileTree(array $files): array
     {
-        self::updateHistory();
-        self::updateLoadedFiles();
+        $root = [
+            'dirs' => [],
+            'files' => [],
+            'count' => 0,
+            'size' => 0,
+        ];
 
-        foreach (array_keys(self::$timers) as $key) {
-            self::timer($key);
+        foreach ($files as $file) {
+            $parts = self::splitPath($file['normalized']);
+            if (empty($parts)) {
+                continue;
+            }
+
+            $fileName = array_pop($parts);
+            $node = &$root;
+            $node['count']++;
+            $node['size'] += $file['size'];
+
+            foreach ($parts as $dir) {
+                if (!isset($node['dirs'][$dir])) {
+                    $node['dirs'][$dir] = [
+                        'dirs' => [],
+                        'files' => [],
+                        'count' => 0,
+                        'size' => 0,
+                    ];
+                }
+                $node = &$node['dirs'][$dir];
+                $node['count']++;
+                $node['size'] += $file['size'];
+            }
+
+            $node['files'][$fileName] = [
+                'name' => $fileName,
+                'path' => $file['path'],
+                'exists' => $file['exists'],
+                'size' => $file['size'],
+                'backtrace' => $file['backtrace'],
+            ];
+            unset($node);
         }
 
-        $counts = [];
-        foreach (self::$tables as $key => $table) {
-            $counts[$key] = count($table);
+        self::sortFileTree($root);
+
+        return $root;
+    }
+
+    /**
+     * Split a normalized path into individual directory/file segments
+     * @param string $normalizedPath
+     * @return string[]
+     */
+    private static function splitPath(string $normalizedPath): array
+    {
+        $isUnixRoot = str_starts_with($normalizedPath, '/');
+        $trimmed = trim($normalizedPath, '/');
+        if ($trimmed === '') {
+            return $isUnixRoot ? ['/'] : [];
         }
 
-        return new View('/views/elements/debug/onsite', [
-            'cm' => isset(Application::$controller) ? str_replace("controllers\\", '', get_class(Application::$controller)) . '->' . Application::$method : '',
-            'tabs' => array_keys(self::$tables),
-            'counts' => $counts,
-            'tables' => self::htmlTables(''),
-        ])->render();
+        $parts = explode('/', $trimmed);
+        if ($isUnixRoot) {
+            array_unshift($parts, '/');
+        }
+
+        return $parts;
+    }
+
+    private static function sortFileTree(array &$node): void
+    {
+        uksort($node['dirs'], 'strnatcasecmp');
+        uksort($node['files'], 'strnatcasecmp');
+
+        foreach ($node['dirs'] as &$child) {
+            self::sortFileTree($child);
+        }
+        unset($child);
     }
 }

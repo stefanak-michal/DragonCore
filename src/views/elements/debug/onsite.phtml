@@ -1,5 +1,12 @@
 <style>
-  #dragon-debug>#dragon-debug-menu {
+  #dragon-debug {
+    font-family: sans-serif;
+    font-size: 13px;
+    color: #222;
+    text-align: left;
+  }
+
+  #dragon-debug > #dragon-debug-menu {
     position: fixed;
     bottom: 0;
     left: 50%;
@@ -10,29 +17,32 @@
     line-height: 30px;
     max-width: 100%;
     border: 1px solid black;
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
+    white-space: nowrap;
   }
 
-  #dragon-debug>#dragon-debug-menu>* {
+  #dragon-debug > #dragon-debug-menu > * {
     height: 30px;
     line-height: 30px;
     display: inline-block;
   }
 
-  #dragon-debug>#dragon-debug-menu>span {
-    padding: 0 5px;
+  #dragon-debug > #dragon-debug-menu > span {
+    padding: 0 6px;
     cursor: pointer;
   }
 
-  #dragon-debug>#dragon-debug-menu>span:hover {
+  #dragon-debug > #dragon-debug-menu > span:hover,
+  #dragon-debug > #dragon-debug-menu > span.active {
     background-color: silver;
   }
 
-  #dragon-debug>#dragon-debug-menu>b {
-    padding-right: 10px;
+  #dragon-debug > #dragon-debug-menu > b {
+    padding: 0 10px 0 4px;
   }
 
-  #dragon-debug>table {
+  #dragon-debug > .dragon-debug-panel {
     position: fixed;
     bottom: 30px;
     left: 50%;
@@ -42,80 +52,228 @@
     height: auto;
     max-height: 50%;
     max-width: 100%;
+    min-width: min(420px, 100%);
     width: auto;
     border: 1px solid black;
-    overflow-y: scroll;
+    overflow-y: auto;
     overflow-x: auto;
     display: none;
+    box-sizing: border-box;
   }
 
-  #dragon-debug>table.active {
+  #dragon-debug > .dragon-debug-panel.active {
     display: block;
   }
 
-  #dragon-debug>table tr>* {
+  #dragon-debug .dragon-debug-panel table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  #dragon-debug .dragon-debug-panel table tr > * {
     border-bottom: 1px solid silver;
     border-left: 1px solid silver;
   }
 
-  #dragon-debug>table tr *:first-child {
+  #dragon-debug .dragon-debug-panel table tr > *:first-child {
     border-left: 0;
   }
 
-  #dragon-debug>table tr td {
+  #dragon-debug .dragon-debug-panel table tr td {
     border-bottom: 1px solid silver;
     padding: 4px 6px;
+    vertical-align: top;
   }
 
-  #dragon-debug>table tbody tr:nth-child(even) {
+  #dragon-debug .dragon-debug-panel table tbody tr:nth-child(even) {
     background-color: #eee;
   }
 
-  #dragon-debug>table tbody tr:nth-child(odd) {
+  #dragon-debug .dragon-debug-panel table tbody tr:nth-child(odd) {
     background-color: white;
   }
 
-  #dragon-debug>table th {
+  #dragon-debug .dragon-debug-panel table th {
     border-bottom: 2px solid black;
+    padding: 4px 6px;
     white-space: nowrap;
   }
 
-  #dragon-debug>table tfoot tr td {
+  #dragon-debug .dragon-debug-panel table tfoot tr td {
     border: 0;
     margin-top: 4px;
     color: gray;
   }
 
-  #dragon-debug>table td details summary {
+  #dragon-debug .dragon-debug-panel details summary {
     cursor: pointer;
+  }
+
+  #dragon-debug .dragon-debug-tree-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 8px;
+    border-bottom: 1px solid silver;
+    background-color: #f7f7f7;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+
+  #dragon-debug .dragon-debug-tree-summary {
+    font-weight: bold;
+  }
+
+  #dragon-debug .dragon-debug-tree-actions button {
+    margin-left: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    cursor: pointer;
+    background-color: white;
+    border: 1px solid silver;
+  }
+
+  #dragon-debug .dragon-debug-tree-actions button:hover {
+    background-color: #eee;
+  }
+
+  #dragon-debug .dragon-debug-tree {
+    padding: 6px 8px;
+    font-family: monospace;
+    font-size: 12px;
+  }
+
+  #dragon-debug .dragon-debug-tree details > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    list-style: none;
+    user-select: none;
+  }
+
+  #dragon-debug .dragon-debug-tree details > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  #dragon-debug .dragon-debug-tree details > summary::before {
+    content: "\25B8";
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+
+  #dragon-debug .dragon-debug-tree details[open] > summary::before {
+    content: "\25BE";
+  }
+
+  #dragon-debug .dragon-debug-tree details > summary:hover {
+    background-color: #eee;
+  }
+
+  #dragon-debug .dragon-debug-dir > summary > .dragon-debug-name {
+    font-weight: bold;
+  }
+
+  #dragon-debug .dragon-debug-meta {
+    margin-left: auto;
+    padding-left: 16px;
+    color: #666;
+    font-weight: normal;
+    white-space: nowrap;
+  }
+
+  #dragon-debug .dragon-debug-children {
+    margin-left: 14px;
+    padding-left: 8px;
+    border-left: 1px solid #ddd;
+  }
+
+  #dragon-debug .dragon-debug-file-info {
+    margin: 4px 0 6px 18px;
+    padding: 6px 8px;
+    background-color: #f9f9f9;
+    border: 1px solid #e0e0e0;
+  }
+
+  #dragon-debug .dragon-debug-file-path {
+    color: #555;
+    margin-bottom: 4px;
+    word-break: break-all;
+  }
+
+  #dragon-debug .dragon-debug-file-info pre {
+    margin: 0;
+    overflow-x: auto;
+  }
+
+  #dragon-debug .red {
+    color: red;
   }
 </style>
 
 <div id="dragon-debug">
   <div id="dragon-debug-menu">
     <span id="dragon-debug-close" title="Close toolbar">X</span>
-    <b><?= $cm ?></b>
+    <b><?= htmlspecialchars($cm, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></b>
     <?php foreach ($tabs as $key): ?>
-      <span onclick=" dragonDebug.showTable('<?= $key ?>'); "><?= $key ?> (<?= $counts[$key] ?>)</span>
+      <span data-tab="<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>"><?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?> (<?= $counts[$key] ?? 0 ?>)</span>
     <?php endforeach; ?>
   </div>
-  <?= $tables ?>
+  <?php foreach ($panels as $key => $content): ?>
+    <div class="dragon-debug-panel" id="dragon-debug-panel-<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" data-panel="<?= htmlspecialchars($key, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>">
+      <?= $content ?>
+    </div>
+  <?php endforeach; ?>
 </div>
 
-
 <script type="application/javascript">
-  dragonDebug = {
-    showTable: function(key) {
-      let current = document.getElementById(key);
-      for (e of document.getElementById("dragon-debug").getElementsByClassName("active")) {
-        if (e != current)
-          e.className = "";
-      }
-      document.getElementById(key).className = current.className == "active" ? "" : "active";
+  (function() {
+    const root = document.getElementById("dragon-debug");
+    if (!root) {
+      return;
     }
-  };
 
-  document.getElementById("dragon-debug-close").onclick = function() {
-    document.getElementById("dragon-debug").remove();
-  }
+    root.querySelectorAll("#dragon-debug-menu > span[data-tab]").forEach(function(tab) {
+      tab.addEventListener("click", function() {
+        const key = this.dataset.tab;
+        const target = root.querySelector('.dragon-debug-panel[data-panel="' + key + '"]');
+        if (!target) {
+          return;
+        }
+
+        const wasActive = target.classList.contains("active");
+        root.querySelectorAll(".dragon-debug-panel.active, #dragon-debug-menu > span.active").forEach(function(el) {
+          el.classList.remove("active");
+        });
+
+        if (!wasActive) {
+          target.classList.add("active");
+          this.classList.add("active");
+        }
+      });
+    });
+
+    root.querySelectorAll("[data-tree-action]").forEach(function(btn) {
+      btn.addEventListener("click", function() {
+        const panel = this.closest(".dragon-debug-panel");
+        if (!panel) {
+          return;
+        }
+        const expand = this.dataset.treeAction === "expand";
+        const selector = expand ? ".dragon-debug-tree details.dragon-debug-dir" : ".dragon-debug-tree details";
+        panel.querySelectorAll(selector).forEach(function(el) {
+          el.open = expand;
+        });
+      });
+    });
+
+    const closeBtn = document.getElementById("dragon-debug-close");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", function() {
+        root.remove();
+      });
+    }
+  })();
 </script>
